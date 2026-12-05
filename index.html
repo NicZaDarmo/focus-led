@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#060709">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.json">
+  <title>FocusLED • Ambient</title>
+  <style>
+    :root {
+      --bg: #060709;
+      --card: #0e1015;
+      --card-inner: #151821;
+      --border: #1e222d;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.16);
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 410px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Nagłówek */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 2px;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #008cff;
+      box-shadow: 0 0 10px #008cff;
+      transition: background 0.15s, box-shadow 0.15s;
+    }
+
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: #1c1215;
+      color: #f87171;
+      border: 1px solid #331b20;
+    }
+
+    .badge.connected {
+      background: #0f2219;
+      color: #4ade80;
+      border-color: #193b2a;
+    }
+
+    /* Karty */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .value-pill {
+      font-size: 0.8rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: #008cff;
+    }
+
+    /* Równe przyciski akcji */
+    .btn-primary {
+      width: 100%;
+      height: 46px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+
+    .btn-primary.disconnect {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-tile {
+      height: 44px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--card-inner);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: all 0.15s;
+    }
+
+    .btn-tile.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: #93c5fd;
+    }
+
+    .btn-tile.power-off {
+      border-color: #3f1d24;
+      background: #1a1013;
+      color: #fca5a5;
+    }
+
+    /* Paleta kolorów w stylu GIMP */
+    .picker-wrap {
+      display: flex;
+      gap: 12px;
+      height: 220px;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .sv-box {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      cursor: crosshair;
+    }
+
+    .hue-box {
+      position: relative;
+      width: 34px;
+      height: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      cursor: ns-resize;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .sv-cursor {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.75), inset 0 0 2px rgba(0, 0, 0, 0.5);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      left: 100%;
+      top: 0%;
+    }
+
+    .hue-cursor {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 6px;
+      border-top: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+      transform: translateY(-50%);
+      pointer-events: none;
+      top: 42%;
+    }
+
+    /* Suwak jasności */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      border: 3px solid var(--accent);
+      cursor: pointer;
+    }
+
+    /* Przełącznik drzwi */
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .switch-title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .switch-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .switch {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      transition: 0.2s;
+      cursor: pointer;
+    }
+
+    .slider:before {
+      content: "";
+      position: absolute;
+      height: 20px;
+      width: 20px;
+      left: 2px;
+      top: 2px;
+      background: #94a3b8;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    input:checked + .slider {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    input:checked + .slider:before {
+      transform: translateX(22px);
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="title-group">
+        <span id="logoDot" class="logo-dot"></span>
+        <h1>FocusLED</h1>
+      </div>
+      <span id="statusBadge" class="badge">Rozłączono</span>
+    </header>
+
+    <button id="connectBtn" class="btn-primary">Połącz z FocusLED</button>
+
+    <div class="grid-2">
+      <button id="powerBtn" class="btn-tile active">Zasilanie: WŁ.</button>
+      <button id="wakeBtn" class="btn-tile">Nie wygaszaj ekranu</button>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="label">Paleta kolorów</span>
+        <span class="value-pill">
+          <span id="colorSwatch" class="swatch"></span>
+          <span id="hexText">#008CFF</span>
+        </span>
+      </div>
+
+      <div class="picker-wrap">
+        <div id="svBox" class="sv-box">
+          <canvas id="svCanvas" width="260" height="220"></canvas>
+          <div id="svCursor" class="sv-cursor"></div>
+        </div>
+        <div id="hueBox" class="hue-box">
+          <canvas id="hueCanvas" width="34" height="220"></canvas>
+          <div id="hueCursor" class="hue-cursor"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="label">Jasność taśmy</span>
+        <span id="brightVal" class="value-pill">80%</span>
+      </div>
+      <input type="range" id="brightness" min="5" max="100" value="80">
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="label">Tryb pracy</span>
+      </div>
+      <div class="grid-2">
+        <button id="modeStatic" class="btn-tile active" onclick="setMode(0)">Stały kolor</button>
+        <button id="modeRainbow" class="btn-tile" onclick="setMode(1)">Płynne przejście</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="switch-row">
+        <div>
+          <div class="switch-title">Światło powitalne drzwi</div>
+          <div class="switch-sub">Białe 100% po otwarciu drzwi</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="doorToggle" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const UART_RX_UUID      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+
+    let bleDevice = null;
+    let rxCharacteristic = null;
+    let lastSendTime = 0;
+    let ledPower = true;
+
+    // Stan próbnika GIMP (Hue: 0-360, Sat: 0-1, Val: 0-1)
+    let hue = 207;
+    let sat = 1.0;
+    let val = 1.0;
+
+    // Wake Lock
+    let wakeLock = null;
+    let keepAwakeEnabled = false;
+
+    const connectBtn = document.getElementById('connectBtn');
+    const statusBadge = document.getElementById('statusBadge');
+    const powerBtn = document.getElementById('powerBtn');
+    const wakeBtn = document.getElementById('wakeBtn');
+    const brightness = document.getElementById('brightness');
+    const brightVal = document.getElementById('brightVal');
+    const doorToggle = document.getElementById('doorToggle');
+    const colorSwatch = document.getElementById('colorSwatch');
+    const hexText = document.getElementById('hexText');
+    const logoDot = document.getElementById('logoDot');
+
+    const svBox = document.getElementById('svBox');
+    const svCanvas = document.getElementById('svCanvas');
+    const svCtx = svCanvas.getContext('2d');
+    const svCursor = document.getElementById('svCursor');
+
+    const hueBox = document.getElementById('hueBox');
+    const hueCanvas = document.getElementById('hueCanvas');
+    const hueCtx = hueCanvas.getContext('2d');
+    const hueCursor = document.getElementById('hueCursor');
+
+    // Rysowanie paska odcieni (jak w GIMP: góra 360 -> dół 0)
+    function drawHueBar() {
+      const h = hueCanvas.height;
+      const w = hueCanvas.width;
+      const grad = hueCtx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0.00, '#ff0000');
+      grad.addColorStop(0.17, '#ff00ff');
+      grad.addColorStop(0.33, '#0000ff');
+      grad.addColorStop(0.50, '#00ffff');
+      grad.addColorStop(0.67, '#00ff00');
+      grad.addColorStop(0.83, '#ffff00');
+      grad.addColorStop(1.00, '#ff0000');
+      hueCtx.fillStyle = grad;
+      hueCtx.fillRect(0, 0, w, h);
+    }
+
+    // Rysowanie kwadratu GIMP (lewo=czarny, góra-prawo=kolor, dół-prawo=biały)
+    function drawSVBox() {
+      const w = svCanvas.width;
+      const h = svCanvas.height;
+
+      svCtx.fillStyle = `hsl(${hue}, 100%, 50%)`;
+      svCtx.fillRect(0, 0, w, h);
+
+      const whiteGrad = svCtx.createLinearGradient(0, 0, 0, h);
+      whiteGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      whiteGrad.addColorStop(1, 'rgba(255, 255, 255, 1)');
+      svCtx.fillStyle = whiteGrad;
+      svCtx.fillRect(0, 0, w, h);
+
+      const blackGrad = svCtx.createLinearGradient(0, 0, w, 0);
+      blackGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+      blackGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      svCtx.fillStyle = blackGrad;
+      svCtx.fillRect(0, 0, w, h);
+    }
+
+    function hsvToRgb(h, s, v) {
+      const c = v * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = v - c;
+      let r1 = 0, g1 = 0, b1 = 0;
+
+      if (h < 60) { r1 = c; g1 = x; b1 = 0; }
+      else if (h < 120) { r1 = x; g1 = c; b1 = 0; }
+      else if (h < 180) { r1 = 0; g1 = c; b1 = x; }
+      else if (h < 240) { r1 = 0; g1 = x; b1 = c; }
+      else if (h < 300) { r1 = x; g1 = 0; b1 = c; }
+      else { r1 = c; g1 = 0; b1 = x; }
+
+      return [
+        Math.round((r1 + m) * 255),
+        Math.round((g1 + m) * 255),
+        Math.round((b1 + m) * 255)
+      ];
+    }
+
+    function updateColorUI(send = true) {
+      svCursor.style.left = `${val * 100}%`;
+      svCursor.style.top = `${(1 - sat) * 100}%`;
+      hueCursor.style.top = `${((360 - hue) / 360) * 100}%`;
+
+      const [r, g, b] = hsvToRgb(hue, sat, val);
+      const toHex = (n) => n.toString(16).padStart(2, '0').toUpperCase();
+      const hex = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+
+      hexText.textContent = hex;
+      colorSwatch.style.background = hex;
+      logoDot.style.background = hex;
+      logoDot.style.boxShadow = `0 0 10px ${hex}`;
+
+      if (send) {
+        ledPower = true;
+        updatePowerBtn();
+        setActiveModeBtn(0);
+        sendCmd(`C:${r},${g},${b}`, true);
+      }
+    }
+
+    // Obsługa dotyku i myszy dla kwadratu SV
+    function handleSVPointer(e) {
+      const rect = svBox.getBoundingClientRect();
+      const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+      const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+      val = x / rect.width;
+      sat = 1 - (y / rect.height);
+      updateColorUI(true);
+    }
+
+    svBox.addEventListener('pointerdown', (e) => {
+      svBox.setPointerCapture(e.pointerId);
+      handleSVPointer(e);
+    });
+    svBox.addEventListener('pointermove', (e) => {
+      if (svBox.hasPointerCapture(e.pointerId)) handleSVPointer(e);
+    });
+
+    // Obsługa dotyku i myszy dla paska Hue
+    function handleHuePointer(e) {
+      const rect = hueBox.getBoundingClientRect();
+      const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+      hue = Math.round((1 - y / rect.height) * 360);
+      if (hue >= 360) hue = 359;
+      drawSVBox();
+      updateColorUI(true);
+    }
+
+    hueBox.addEventListener('pointerdown', (e) => {
+      hueBox.setPointerCapture(e.pointerId);
+      handleHuePointer(e);
+    });
+    hueBox.addEventListener('pointermove', (e) => {
+      if (hueBox.hasPointerCapture(e.pointerId)) handleHuePointer(e);
+    });
+
+    // Bluetooth BLE
+    connectBtn.addEventListener('click', async () => {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+        return;
+      }
+      try {
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [UART_SERVICE_UUID] }]
+        });
+        bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(UART_SERVICE_UUID);
+        rxCharacteristic = await service.getCharacteristic(UART_RX_UUID);
+
+        statusBadge.textContent = 'Połączono';
+        statusBadge.classList.add('connected');
+        connectBtn.textContent = 'Rozłącz z FocusLED';
+        connectBtn.classList.add('disconnect');
+      } catch (err) {
+        console.error(err);
+      }
+    });
+
+    function onDisconnected() {
+      rxCharacteristic = null;
+      statusBadge.textContent = 'Rozłączono';
+      statusBadge.classList.remove('connected');
+      connectBtn.textContent = 'Połącz z FocusLED';
+      connectBtn.classList.remove('disconnect');
+    }
+
+    async function sendCmd(text, throttle = false) {
+      if (!rxCharacteristic) return;
+      const now = Date.now();
+      if (throttle && now - lastSendTime < 45) return;
+      lastSendTime = now;
+      const encoder = new TextEncoder();
+      try {
+        await rxCharacteristic.writeValueWithoutResponse(encoder.encode(text + '\n'));
+      } catch (e) {
+        try {
+          await rxCharacteristic.writeValue(encoder.encode(text + '\n'));
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    }
+
+    // Zasilanie LED WŁ./WYŁ.
+    function updatePowerBtn() {
+      if (ledPower) {
+        powerBtn.textContent = 'Zasilanie: WŁ.';
+        powerBtn.classList.add('active');
+        powerBtn.classList.remove('power-off');
+      } else {
+        powerBtn.textContent = 'Zasilanie: WYŁ.';
+        powerBtn.classList.remove('active');
+        powerBtn.classList.add('power-off');
+      }
+    }
+
+    powerBtn.addEventListener('click', () => {
+      ledPower = !ledPower;
+      updatePowerBtn();
+      sendCmd(ledPower ? 'ON' : 'OFF');
+    });
+
+    // Nie wygaszaj ekranu (Screen Wake Lock API)
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        wakeBtn.textContent = 'Brak wsparcia blokady';
+        return;
+      }
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeBtn.classList.add('active');
+        wakeBtn.textContent = 'Ekran: nie wygaszaj';
+        wakeLock.addEventListener('release', () => {
+          if (!keepAwakeEnabled) {
+            wakeBtn.classList.remove('active');
+            wakeBtn.textContent = 'Nie wygaszaj ekranu';
+          }
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    wakeBtn.addEventListener('click', async () => {
+      keepAwakeEnabled = !keepAwakeEnabled;
+      if (keepAwakeEnabled) {
+        await requestWakeLock();
+      } else {
+        if (wakeLock) {
+          await wakeLock.release();
+          wakeLock = null;
+        }
+        wakeBtn.classList.remove('active');
+        wakeBtn.textContent = 'Nie wygaszaj ekranu';
+      }
+    });
+
+    document.addEventListener('visibilitychange', async () => {
+      if (keepAwakeEnabled && document.visibilityState === 'visible') {
+        await requestWakeLock();
+      }
+    });
+
+    // Jasność, tryb przejścia i drzwi
+    brightness.addEventListener('input', (e) => {
+      brightVal.textContent = `${e.target.value}%`;
+      sendCmd(`B:${e.target.value}`, true);
+    });
+
+    function setMode(m) {
+      ledPower = true;
+      updatePowerBtn();
+      setActiveModeBtn(m);
+      sendCmd(`M:${m}`);
+    }
+
+    function setActiveModeBtn(m) {
+      document.getElementById('modeStatic').classList.toggle('active', m === 0);
+      document.getElementById('modeRainbow').classList.toggle('active', m === 1);
+    }
+
+    doorToggle.addEventListener('change', (e) => {
+      sendCmd(`D:${e.target.checked ? 1 : 0}`);
+    });
+
+    // Inicjalizacja próbnika
+    drawHueBar();
+    drawSVBox();
+    updateColorUI(false);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+  </script>
+</body>
+</html>
