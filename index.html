@@ -421,11 +421,13 @@
   <script>
     const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
     const UART_RX_UUID      = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+    const UART_TX_UUID      = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 
     let bleDevice = null;
     let rxCharacteristic = null;
     let lastSendTime = 0;
     let ledPower = true;
+    let currentMode = 0;
 
     let hue = 207;
     let sat = 1.0;
@@ -512,6 +514,58 @@
       ];
     }
 
+    function rgbToHsv(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const d = max - min;
+      let h = 0;
+      const s = max === 0 ? 0 : d / max;
+      const v = max;
+
+      if (d !== 0) {
+        if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+        else if (max === g) h = ((b - r) / d + 2) * 60;
+        else h = ((r - g) / d + 4) * 60;
+      }
+      return [Math.round(h) % 360, s, v];
+    }
+
+    function saveLocalState() {
+      const [r, g, b] = hsvToRgb(hue, sat, val);
+      const data = {
+        on: ledPower,
+        r, g, b,
+        brightness: Number(brightness.value),
+        mode: currentMode,
+        speed: Number(transitionSpeed.value),
+        door_light: doorToggle.checked
+      };
+      try {
+        localStorage.setItem('focusled_state', JSON.stringify(data));
+      } catch (e) {}
+    }
+
+    function applySyncedState(s) {
+      ledPower = s.on;
+      updatePowerBtn();
+
+      [hue, sat, val] = rgbToHsv(s.r, s.g, s.b);
+      drawSVBox();
+      updateColorUI(false);
+
+      brightness.value = s.brightness;
+      brightVal.textContent = `${s.brightness}%`;
+
+      currentMode = s.mode;
+      setActiveModeBtn(s.mode);
+
+      transitionSpeed.value = s.speed;
+      speedVal.textContent = `${s.speed}%`;
+
+      doorToggle.checked = s.door_light;
+      saveLocalState();
+    }
+
     function updateColorUI(send = true) {
       svCursor.style.left = `${val * 100}%`;
       svCursor.style.top = `${(1 - sat) * 100}%`;
@@ -528,8 +582,10 @@
 
       if (send) {
         ledPower = true;
+        currentMode = 0;
         updatePowerBtn();
         setActiveModeBtn(0);
+        saveLocalState();
         sendCmd(`C:${r},${g},${b}`, true);
       }
     }
@@ -582,10 +638,35 @@
         const service = await server.getPrimaryService(UART_SERVICE_UUID);
         rxCharacteristic = await service.getCharacteristic(UART_RX_UUID);
 
+        try {
+          const txCharacteristic = await service.getCharacteristic(UART_TX_UUID);
+          await txCharacteristic.startNotifications();
+          txCharacteristic.addEventListener('characteristicvaluechanged', (event) => {
+            const text = new TextDecoder().decode(event.target.value).trim();
+            if (text.startsWith('STATE:')) {
+              const p = text.slice(6).split(',').map(Number);
+              if (p.length === 8) {
+                applySyncedState({
+                  on: p[0] === 1,
+                  r: p[1], g: p[2], b: p[3],
+                  brightness: p[4],
+                  mode: p[5],
+                  speed: p[6],
+                  door_light: p[7] === 1
+                });
+              }
+            }
+          });
+        } catch (txErr) {
+          console.warn('Brak odczytu TX:', txErr);
+        }
+
         statusBadge.textContent = 'Połączono';
         statusBadge.classList.add('connected');
         connectBtn.textContent = 'Rozłącz z FocusLED';
         connectBtn.classList.add('disconnect');
+
+        await sendCmd('GET');
       } catch (err) {
         console.error(err);
       }
@@ -633,6 +714,7 @@
     powerBtn.addEventListener('click', () => {
       ledPower = !ledPower;
       updatePowerBtn();
+      saveLocalState();
       sendCmd(ledPower ? 'ON' : 'OFF');
     });
 
@@ -678,25 +760,30 @@
 
     brightness.addEventListener('input', (e) => {
       brightVal.textContent = `${e.target.value}%`;
+      saveLocalState();
       sendCmd(`B:${e.target.value}`, true);
     });
 
     transitionSpeed.addEventListener('input', (e) => {
-      const val = e.target.value;
-      speedVal.textContent = `${val}%`;
-      if (!document.getElementById('modeRainbow').classList.contains('active')) {
+      const sp = e.target.value;
+      speedVal.textContent = `${sp}%`;
+      if (currentMode !== 1) {
         ledPower = true;
+        currentMode = 1;
         updatePowerBtn();
         setActiveModeBtn(1);
         sendCmd('M:1');
       }
-      sendCmd(`S:${val}`, true);
+      saveLocalState();
+      sendCmd(`S:${sp}`, true);
     });
 
     function setMode(m) {
       ledPower = true;
+      currentMode = m;
       updatePowerBtn();
       setActiveModeBtn(m);
+      saveLocalState();
       sendCmd(`M:${m}`);
     }
 
@@ -706,12 +793,23 @@
     }
 
     doorToggle.addEventListener('change', (e) => {
+      saveLocalState();
       sendCmd(`D:${e.target.checked ? 1 : 0}`);
     });
 
     drawHueBar();
-    drawSVBox();
-    updateColorUI(false);
+    try {
+      const cachedState = JSON.parse(localStorage.getItem('focusled_state'));
+      if (cachedState) {
+        applySyncedState(cachedState);
+      } else {
+        drawSVBox();
+        updateColorUI(false);
+      }
+    } catch (e) {
+      drawSVBox();
+      updateColorUI(false);
+    }
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js');
