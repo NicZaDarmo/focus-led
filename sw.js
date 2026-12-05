@@ -1,4 +1,4 @@
-const CACHE_NAME = 'focus-led-v1';
+const CACHE_NAME = 'focus-led-v3';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
