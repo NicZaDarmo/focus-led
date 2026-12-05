@@ -45,7 +45,6 @@
       gap: 12px;
     }
 
-    /* Nagłówek */
     .header {
       display: flex;
       justify-content: space-between;
@@ -90,7 +89,6 @@
       border-color: #193b2a;
     }
 
-    /* Karty */
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -135,7 +133,6 @@
       background: #008cff;
     }
 
-    /* Równe przyciski akcji */
     .btn-primary {
       width: 100%;
       height: 46px;
@@ -189,7 +186,14 @@
       color: #fca5a5;
     }
 
-    /* Paleta kolorów w stylu GIMP */
+    .sub-control {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
     .picker-wrap {
       display: flex;
       gap: 12px;
@@ -250,7 +254,6 @@
       top: 42%;
     }
 
-    /* Suwak jasności */
     input[type="range"] {
       -webkit-appearance: none;
       appearance: none;
@@ -273,7 +276,6 @@
       cursor: pointer;
     }
 
-    /* Przełącznik drzwi */
     .switch-row {
       display: flex;
       justify-content: space-between;
@@ -393,6 +395,13 @@
         <button id="modeStatic" class="btn-tile active" onclick="setMode(0)">Stały kolor</button>
         <button id="modeRainbow" class="btn-tile" onclick="setMode(1)">Płynne przejście</button>
       </div>
+      <div class="sub-control">
+        <div class="card-header">
+          <span class="label">Tempo przejścia</span>
+          <span id="speedVal" class="value-pill">25%</span>
+        </div>
+        <input type="range" id="transitionSpeed" min="1" max="100" value="25">
+      </div>
     </section>
 
     <section class="card">
@@ -418,12 +427,10 @@
     let lastSendTime = 0;
     let ledPower = true;
 
-    // Stan próbnika GIMP (Hue: 0-360, Sat: 0-1, Val: 0-1)
     let hue = 207;
     let sat = 1.0;
     let val = 1.0;
 
-    // Wake Lock
     let wakeLock = null;
     let keepAwakeEnabled = false;
 
@@ -433,6 +440,8 @@
     const wakeBtn = document.getElementById('wakeBtn');
     const brightness = document.getElementById('brightness');
     const brightVal = document.getElementById('brightVal');
+    const transitionSpeed = document.getElementById('transitionSpeed');
+    const speedVal = document.getElementById('speedVal');
     const doorToggle = document.getElementById('doorToggle');
     const colorSwatch = document.getElementById('colorSwatch');
     const hexText = document.getElementById('hexText');
@@ -448,7 +457,6 @@
     const hueCtx = hueCanvas.getContext('2d');
     const hueCursor = document.getElementById('hueCursor');
 
-    // Rysowanie paska odcieni (jak w GIMP: góra 360 -> dół 0)
     function drawHueBar() {
       const h = hueCanvas.height;
       const w = hueCanvas.width;
@@ -464,7 +472,6 @@
       hueCtx.fillRect(0, 0, w, h);
     }
 
-    // Rysowanie kwadratu GIMP (lewo=czarny, góra-prawo=kolor, dół-prawo=biały)
     function drawSVBox() {
       const w = svCanvas.width;
       const h = svCanvas.height;
@@ -527,7 +534,6 @@
       }
     }
 
-    // Obsługa dotyku i myszy dla kwadratu SV
     function handleSVPointer(e) {
       const rect = svBox.getBoundingClientRect();
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
@@ -545,7 +551,6 @@
       if (svBox.hasPointerCapture(e.pointerId)) handleSVPointer(e);
     });
 
-    // Obsługa dotyku i myszy dla paska Hue
     function handleHuePointer(e) {
       const rect = hueBox.getBoundingClientRect();
       const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
@@ -563,7 +568,6 @@
       if (hueBox.hasPointerCapture(e.pointerId)) handleHuePointer(e);
     });
 
-    // Bluetooth BLE
     connectBtn.addEventListener('click', async () => {
       if (bleDevice && bleDevice.gatt.connected) {
         bleDevice.gatt.disconnect();
@@ -597,9 +601,11 @@
 
     async function sendCmd(text, throttle = false) {
       if (!rxCharacteristic) return;
-      const now = Date.now();
-      if (throttle && now - lastSendTime < 45) return;
-      lastSendTime = now;
+      if (throttle) {
+        const now = Date.now();
+        if (now - lastSendTime < 45) return;
+        lastSendTime = now;
+      }
       const encoder = new TextEncoder();
       try {
         await rxCharacteristic.writeValueWithoutResponse(encoder.encode(text + '\n'));
@@ -612,7 +618,6 @@
       }
     }
 
-    // Zasilanie LED WŁ./WYŁ.
     function updatePowerBtn() {
       if (ledPower) {
         powerBtn.textContent = 'Zasilanie: WŁ.';
@@ -631,7 +636,6 @@
       sendCmd(ledPower ? 'ON' : 'OFF');
     });
 
-    // Nie wygaszaj ekranu (Screen Wake Lock API)
     async function requestWakeLock() {
       if (!('wakeLock' in navigator)) {
         wakeBtn.textContent = 'Brak wsparcia blokady';
@@ -672,10 +676,21 @@
       }
     });
 
-    // Jasność, tryb przejścia i drzwi
     brightness.addEventListener('input', (e) => {
       brightVal.textContent = `${e.target.value}%`;
       sendCmd(`B:${e.target.value}`, true);
+    });
+
+    transitionSpeed.addEventListener('input', (e) => {
+      const val = e.target.value;
+      speedVal.textContent = `${val}%`;
+      if (!document.getElementById('modeRainbow').classList.contains('active')) {
+        ledPower = true;
+        updatePowerBtn();
+        setActiveModeBtn(1);
+        sendCmd('M:1');
+      }
+      sendCmd(`S:${val}`, true);
     });
 
     function setMode(m) {
@@ -694,7 +709,6 @@
       sendCmd(`D:${e.target.checked ? 1 : 0}`);
     });
 
-    // Inicjalizacja próbnika
     drawHueBar();
     drawSVBox();
     updateColorUI(false);
